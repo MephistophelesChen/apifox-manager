@@ -11,12 +11,22 @@ Apifox API 文档管理与自动化测试技能。通过 Apifox CLI 对项目进
 
 **创建任何接口之前，请务必先阅读本节！**
 
-### 1. Request Body 的 type 字段 —— 切勿使用 "json"
+### 1. Request Body 的 type 字段
 
-**错误做法：**
+**对于 JSON 请求体，使用 `"type": "application/json"`**（完整 MIME 类型，不是 `"json"` 短写）。
+
+| 值 | 含义 |
+|---|---|
+| `"application/json"` | JSON 请求体 ← 最常用 |
+| `"none"` | 无请求体（GET/DELETE 等） |
+| `"application/x-www-form-urlencoded"` | 表单 |
+| `"graphql"` | GraphQL |
+| `"application/x-msgpack"` | MessagePack |
+
+**错误做法 —— 会导致 Web UI 不渲染请求体：**
 ```json
 "requestBody": {
-  "type": "json",  // ❌ 无效！会导致请求体在 Web UI 中显示为空
+  "type": "json",  // ❌ 缺少 application/ 前缀
   "jsonSchema": { ... }
 }
 ```
@@ -24,6 +34,7 @@ Apifox API 文档管理与自动化测试技能。通过 Apifox CLI 对项目进
 **正确做法：**
 ```json
 "requestBody": {
+  "type": "application/json",
   "parameters": [],
   "jsonSchema": { ... },
   "required": true,
@@ -33,14 +44,6 @@ Apifox API 文档管理与自动化测试技能。通过 Apifox CLI 对项目进
   "oasExtensions": ""
 }
 ```
-
-**requestBody 中 `type` 字段的有效值：**
-- `"none"` - 无请求体
-- `"application/x-www-form-urlencoded"` - 表单数据
-- `"graphql"` - GraphQL
-- `"application/x-msgpack"` - MessagePack
-
-**对于 JSON 请求体，请完全不设置 `type` 字段！** 只需设置 `jsonSchema` 和其他字段即可。
 
 ### 2. 完整的 Request Body 结构
 
@@ -298,7 +301,7 @@ apifox test-scenario list --project <projectId>
 - **创建目录前，检查同名目录是否已存在**
 - **更新前，获取当前资源状态**
 - **不得在路径中随意添加版本前缀（如 /v1/、/v2/），除非用户明确指定**
-- **切勿在 requestBody 中使用 `"type": "json"` —— 参见上方"常见陷阱与解决方案"章节**
+- **切勿在 requestBody 中使用 `"type": "json"` 短写形式 —— 应使用 `"type": "application/json"`，参见上方"常见陷阱与解决方案"章节**
 
 ### 3. 操作前确认
 
@@ -536,7 +539,7 @@ apifox endpoint get <endpointId> --project <projectId>
 6. **数据备份**：重要操作前建议先导出项目数据
 7. **权限检查**：确保用户有足够的项目权限执行相应操作
 8. **不要添加版本前缀**：不得在端点路径中随意添加版本前缀（如 /v1/、/v2/），除非用户明确指定
-9. **禁止 `"type": "json"`**：切勿在 requestBody 中使用 `"type": "json"`，否则会导致 Web UI 中请求体显示为空
+9. **使用 `"type": "application/json"`**：对于 JSON 请求体，使用完整 MIME 类型 `"application/json"`（不是 `"json"` 短写形式，否则会导致 Web UI 中请求体显示为空）
 10. **结构完整**：始终使用完整的 requestBody 结构，包含所有必填字段
 11. **参数 ID**：所有参数必须包含 `id` 字段，格式为 `name#index`
 12. **示例值**：为所有字段提供 `example` 值，提升文档质量
@@ -569,11 +572,11 @@ apifox endpoint get <endpointId> --project <projectId>
 
 **问题：** 创建/更新接口后，请求体在 Apifox Web UI 中显示为空。
 
-**原因：** requestBody 中使用了 `"type": "json"`。
+**原因：** requestBody 中使用了 `"type": "json"`（短写形式），而非 `"type": "application/json"`（完整 MIME 类型）。
 
 **解决方案：**
-- 从 requestBody 中删除 `type` 字段
-- 使用完整结构：`parameters`、`jsonSchema`、`required`、`description`、`mediaType`、`examples`、`oasExtensions`
+- 在 requestBody 中使用 `"type": "application/json"`
+- 使用完整结构：`type`、`parameters`、`jsonSchema`、`required`、`description`、`mediaType`、`examples`、`oasExtensions`
 - 参见顶部"关键：常见陷阱与解决方案"章节
 
 ### Web UI 中参数不显示

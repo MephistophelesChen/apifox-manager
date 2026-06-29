@@ -680,16 +680,17 @@ apifox folder list --project <projectId> --type endpoint --output json | jq '.[]
 
 **问题：** 创建接口后，请求体在 Apifox Web UI 中显示为空。
 
-**原因：** requestBody 中使用了 `"type": "json"` —— 这是一个无效值，会导致请求体无法显示。
+**原因：** requestBody 中使用了 `"type": "json"`（短写形式），而非 `"type": "application/json"`（完整 MIME 类型）。
 
-**解决方案：** 完全删除 `type` 字段。requestBody 中 `type` 的有效值只有：`"none"`、`"application/x-www-form-urlencoded"`、`"graphql"`、`"application/x-msgpack"`。对于 JSON 请求体，不要设置 `type` 字段。
+**解决方案：** 使用 `"type": "application/json"`。requestBody 中 `type` 的有效值为完整 MIME 类型：`"none"`、`"application/json"`、`"application/x-www-form-urlencoded"`、`"multipart/form-data"`、`"application/xml"`、`"text/plain"`、`"application/octet-stream"`、`"graphql"`、`"application/x-msgpack"`。
 
 ```json
-// ❌ 错误
+// ❌ 错误（短写形式，Web UI 不渲染）
 "requestBody": { "type": "json", "jsonSchema": { ... } }
 
-// ✅ 正确
+// ✅ 正确（完整 MIME 类型）
 "requestBody": {
+  "type": "application/json",
   "parameters": [],
   "jsonSchema": { ... },
   "required": true,

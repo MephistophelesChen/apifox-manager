@@ -327,6 +327,108 @@ apifox folder list --project <projectId> --type endpoint
 
 ---
 
+## MCP Tools Workflow (18 Tools)
+
+当使用 Apifox 新版 MCP（Streamable HTTP）时，遵循以下工作流。
+
+> ⚠️ 不要使用旧版 stdio MCP（`npx @apifox/apifox-mcp-server`），旧版仅 5 个工具且不支持写入。
+
+### MCP 完整工具列表
+
+#### 📖 Read / Search（7 个）
+
+| 工具 | 用途 | 关键参数 |
+|---|---|---|
+| `listAccessibleProjects` | 列出当前用户可访问的所有项目 | 无 |
+| `getProjectSummary` | 获取项目完整结构元数据（分支、模块、文件夹、Schema 文件夹、测试分组） | `projectId` |
+| `getStructureInfo` | 查询指定结构范围内的实体列表（返回 ID、名称、基础元信息） | `projectId`, `entityType`（endpoint/schema/markdown）, `folderId?`, `moduleId?` |
+| `readEntityDetails` | 读取单个实体完整详情（endpoint→OAS 3.0，schema→JSON Schema，markdown→原文） | `projectId`, `entityType`, `entityId`, `with?`（testCase） |
+| `searchProjectContent` | 按关键词搜索项目内容 | `projectId`, `query`, `entityType?` |
+| `listTestCases` | 获取接口的测试用例列表 | `projectId`, `endpointId?` |
+| `getTestCase` | 获取测试用例详情 | `projectId`, `id` |
+
+#### ✏️ Write / Update（7 个）
+
+| 工具 | 用途 | 关键参数 |
+|---|---|---|
+| `createHttpEndpoint` | 创建新 HTTP 接口 | `headers`（含 `X-Project-Id`）, `body` |
+| `updateHttpEndpoint` | 修改 HTTP 接口（⚠️ 全量替换，不是合并） | `pathParams.http_api_id`, `headers`, `body` |
+| `deleteHttpEndpoint` | 删除指定 HTTP 接口 | `pathParams.http_api_id`, `headers` |
+| `createTestCase` | 创建接口的测试用例 | `pathParams.projectId`, `body`（含 `apiDetailId`） |
+| `updateTestCase` | 修改接口测试用例 | `pathParams.projectId`, `pathParams.id`, `body` |
+| `deleteTestCase` | 删除接口测试用例 | `pathParams.projectId`, `pathParams.id` |
+| `importData` | 导入 OpenAPI/Swagger 格式数据 | `pathParams.projectId`, `body`（含 `importFormat`, `data`/`url`） |
+
+#### 📤 Export（1 个）
+
+| 工具 | 用途 | 关键参数 |
+|---|---|---|
+| `exportData` | 导出 OpenAPI 格式数据 | `pathParams.projectId`, `body`（含 `format`, `type`, `version`） |
+
+#### ⚡ Beta（3 个）
+
+| 工具 | 用途 | 关键参数 |
+|---|---|---|
+| `listOpenApiEndpoints` | 搜索/列出可用的 OpenAPI 端点工具（用于查找额外工具） | `keyword?`, `method?`, `tags?` |
+| `getOpenApiDetails` | 获取指定 OpenAPI 端点的详细信息 | `id` |
+| `executeOpenApi` | 执行指定的 OpenAPI 调用（Schema 更新等） | `id`, `pathParams`, `queryParams`, `headers`, `body` |
+
+### MCP Read-Before-Write 工作流
+
+**MANDATORY：每次 update 前必须 read**
+
+```
+1. getStructureInfo → 确认文件夹下有哪些实体及其真实 ID
+2. readEntityDetails → 读取当前完整结构
+3. 在完整结构基础上修改（不要凭假设编造 ID）
+4. updateHttpEndpoint → 传入完整修改后的结构
+5. readEntityDetails → 验证修改结果，确认无字段丢失
+```
+
+### MCP 工具的 7 个坑
+
+**坑 1: executeOpenApi 的 pathParams 值类型敏感**
+- 表现：传 `"289099426"` (string) → 静默失败；传 `289099426` (number) → 成功
+- 解法：整数字段用数字，字符串字段用字符串
+
+**坑 2: updateHttpEndpoint 的 requestBody / responses 是全量替换，非合并**
+- 表现：只传 `{tickets:...}` → title、time 等全部字段被删光
+- 解法：每次改 requestBody 必须把全部字段带上（先 readEntityDetails 读取，再整包传入）
+
+**坑 3: updateHttpEndpoint 的 body 有长度上限**
+- 表现：完整 requestBody JSON 一并发过去 → 报错
+- 解法：先改 tickets 等核心字段，再分步补其余字段
+
+**坑 4: createHttpEndpoint 同样有长度限制**
+- 表现：带完整 description/parameters/responses 创建 → 报错
+- 解法：先传最小参数建骨架，再分步用 updateHttpEndpoint 填充
+
+**坑 5: 新建接口的 responses 不能用 $ref**
+- 表现：新接口的 jsonSchema 里写 $ref → updateHttpEndpoint 报错
+- 解法：新接口先用 `type: object`，后续在 Web 端手工加 $ref
+
+**坑 6: readEntityDetails 对部分 endpoint 间歇不可用**
+- 表现：某些 ID 反复报错，读不到数据
+- 解法：用 `getStructureInfo(folderId=...)` 先拿到真实 entityId，再读
+
+**坑 7: executeOpenApi 更新 Schema 时必须传 queryParams: {}**
+- 表现：不传 → 静默失败
+- 解法：Schema 更新调 executeOpenApi 时始终附带 `queryParams: {}`
+
+### MCP vs CLI 选择
+
+| 场景 | 推荐 |
+|---|---|
+| 单个接口创建/更新 | CLI 或 MCP 均可 |
+| 批量操作（>5个） | CLI（脚本化） |
+| 需要精确控制请求体 | MCP（readEntityDetails 读取后修改） |
+| Schema 更新 | MCP（executeOpenApi） |
+| 快速查看/列表 | CLI（`apifox endpoint list`） |
+| 测试用例管理 | MCP（createTestCase/updateTestCase/deleteTestCase） |
+| 数据导入导出 | MCP（importData/exportData）或 CLI（`apifox import`/`apifox export`） |
+
+---
+
 ## Automated Testing Workflow
 
 ### Create Test Case (with endpoint discovery)
@@ -795,7 +897,7 @@ apifox folder list --project <projectId> --type endpoint --output json | jq '.[]
 
 1. **Always explore first** - List project structure before making changes
 2. **Use complete structures** - Include all required fields in requestBody and parameters
-3. **Never use "type": "json"** - Omit the type field for JSON request bodies
+3. **Use `"type": "application/json"`** - For JSON request bodies (NOT the short `"json"` form, which causes empty request bodies in Web UI)
 4. **Include examples** - Add example values for all fields
 5. **Use proper IDs** - Follow `name#index` format for parameter IDs
 6. **Reference by ID** - Use numeric schemaId for data model references
