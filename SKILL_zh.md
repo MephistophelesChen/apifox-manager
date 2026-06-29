@@ -7,6 +7,203 @@ description: "Apifox API 文档管理与自动化测试技能。用于管理 Api
 
 Apifox API 文档管理与自动化测试技能。通过 Apifox CLI 对项目进行全面管理，包括接口设计、自动化测试、环境配置、数据导入导出、分支协作等。
 
+## 关键：常见陷阱与解决方案
+
+**创建任何接口之前，请务必先阅读本节！**
+
+### 1. Request Body 的 type 字段 —— 切勿使用 "json"
+
+**错误做法：**
+```json
+"requestBody": {
+  "type": "json",  // ❌ 无效！会导致请求体在 Web UI 中显示为空
+  "jsonSchema": { ... }
+}
+```
+
+**正确做法：**
+```json
+"requestBody": {
+  "parameters": [],
+  "jsonSchema": { ... },
+  "required": true,
+  "description": "请求体描述",
+  "mediaType": "",
+  "examples": [],
+  "oasExtensions": ""
+}
+```
+
+**requestBody 中 `type` 字段的有效值：**
+- `"none"` - 无请求体
+- `"application/x-www-form-urlencoded"` - 表单数据
+- `"graphql"` - GraphQL
+- `"application/x-msgpack"` - MessagePack
+
+**对于 JSON 请求体，请完全不设置 `type` 字段！** 只需设置 `jsonSchema` 和其他字段即可。
+
+### 2. 完整的 Request Body 结构
+
+**始终使用此完整结构：**
+```json
+"requestBody": {
+  "parameters": [],
+  "jsonSchema": {
+    "type": "object",
+    "properties": {
+      "fieldName": {
+        "type": "string",
+        "description": "字段描述",
+        "example": "示例值"
+      }
+    },
+    "required": ["fieldName"]
+  },
+  "required": true,
+  "description": "请求体描述",
+  "mediaType": "",
+  "examples": [],
+  "oasExtensions": ""
+}
+```
+
+### 3. 参数结构
+
+**路径参数和查询参数必须包含：**
+```json
+{
+  "id": "paramName#0",  // 格式：name#index（如 "userId#0"、"page#1"）
+  "name": "paramName",
+  "required": true,
+  "description": "参数描述",
+  "type": "string"  // 有效值："string"、"number"、"integer"、"boolean"、"array"、"object"
+}
+```
+
+**查询参数还应包含 `example`：**
+```json
+{
+  "id": "page#0",
+  "name": "page",
+  "required": false,
+  "description": "页码",
+  "type": "integer",
+  "example": "1"
+}
+```
+
+### 4. 数据模型引用
+
+**使用此格式引用数据模型：**
+```json
+"data": {
+  "$ref": "#/models/{schemaId}"
+}
+```
+
+其中 `{schemaId}` 是来自 `apifox schema list` 的数字 ID。
+
+### 5. 禁止版本前缀
+
+**除非明确要求，否则不要在路径中添加版本前缀：**
+- ❌ `/api/v1/users`
+- ✅ `/api/users`
+
+### 6. 发现模块 ID
+
+**查找模块 ID：**
+```bash
+apifox endpoint list --project <projectId>
+```
+
+输出中的每个接口都包含 `moduleId`。创建新接口时使用此值。
+
+### 7. 完整接口示例
+
+**以下是一个完整、可用的接口示例：**
+```json
+{
+  "name": "创建活动",
+  "method": "post",
+  "path": "/api/activities",
+  "status": "designing",
+  "description": "创建新的线下活动",
+  "tags": ["活动管理"],
+  "folderId": 12345,
+  "requestBody": {
+    "parameters": [],
+    "jsonSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "活动标题",
+          "example": "周末羽毛球友谊赛"
+        },
+        "startTime": {
+          "type": "string",
+          "format": "date-time",
+          "description": "开始时间",
+          "example": "2026-07-05T14:00:00Z"
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "人数上限",
+          "example": 20
+        }
+      },
+      "required": ["title", "startTime", "capacity"]
+    },
+    "required": true,
+    "description": "活动信息",
+    "mediaType": "",
+    "examples": [],
+    "oasExtensions": ""
+  },
+  "parameters": {
+    "path": [
+      {
+        "id": "activityId#0",
+        "name": "activityId",
+        "required": true,
+        "description": "活动 ID",
+        "type": "string"
+      }
+    ],
+    "query": [
+      {
+        "id": "page#0",
+        "name": "page",
+        "required": false,
+        "description": "页码",
+        "type": "integer",
+        "example": "1"
+      }
+    ]
+  },
+  "responses": [
+    {
+      "name": "创建成功",
+      "code": 201,
+      "contentType": "json",
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "code": { "type": "string", "example": "COMMON_000" },
+          "message": { "type": "string", "example": "OK" },
+          "data": { "$ref": "#/models/289099426" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "requestId": { "type": "string", "format": "uuid" }
+        }
+      }
+    }
+  ]
+}
+```
+
 ## 项目结构（理解拓扑）
 
 在进行任何修改之前，先了解 Apifox 项目的组织方式：
@@ -101,6 +298,7 @@ apifox test-scenario list --project <projectId>
 - **创建目录前，检查同名目录是否已存在**
 - **更新前，获取当前资源状态**
 - **不得在路径中随意添加版本前缀（如 /v1/、/v2/），除非用户明确指定**
+- **切勿在 requestBody 中使用 `"type": "json"` —— 参见上方"常见陷阱与解决方案"章节**
 
 ### 3. 操作前确认
 
@@ -338,6 +536,12 @@ apifox endpoint get <endpointId> --project <projectId>
 6. **数据备份**：重要操作前建议先导出项目数据
 7. **权限检查**：确保用户有足够的项目权限执行相应操作
 8. **不要添加版本前缀**：不得在端点路径中随意添加版本前缀（如 /v1/、/v2/），除非用户明确指定
+9. **禁止 `"type": "json"`**：切勿在 requestBody 中使用 `"type": "json"`，否则会导致 Web UI 中请求体显示为空
+10. **结构完整**：始终使用完整的 requestBody 结构，包含所有必填字段
+11. **参数 ID**：所有参数必须包含 `id` 字段，格式为 `name#index`
+12. **示例值**：为所有字段提供 `example` 值，提升文档质量
+13. **数据模型引用**：使用 `"$ref": "#/models/{schemaId}"` 格式，schemaId 为数字
+14. **在 Web UI 中验证**：创建/更新接口后，务必在 Apifox Web UI 中验证请求体和参数显示正确
 
 ## 故障排除
 
@@ -360,3 +564,28 @@ apifox endpoint get <endpointId> --project <projectId>
 - 先列出目录：`apifox folder list --project <projectId> --type endpoint`
 - 在 JSON 中使用 `folderId` 或在 CLI 命令中使用 `--folder-id`
 - 如果未指定 folderId，默认值为 0（根目录）
+
+### Web UI 中请求体显示为空
+
+**问题：** 创建/更新接口后，请求体在 Apifox Web UI 中显示为空。
+
+**原因：** requestBody 中使用了 `"type": "json"`。
+
+**解决方案：**
+- 从 requestBody 中删除 `type` 字段
+- 使用完整结构：`parameters`、`jsonSchema`、`required`、`description`、`mediaType`、`examples`、`oasExtensions`
+- 参见顶部"关键：常见陷阱与解决方案"章节
+
+### Web UI 中参数不显示
+- 确保所有参数都有 `id` 字段（格式：`name#index`，如 `page#0`）
+- 确保所有参数都有 `name`、`required`、`description` 和 `type` 字段
+- 对于查询参数，需包含 `example` 字段
+
+### 数据模型引用失效
+- 使用正确格式：`"$ref": "#/models/{schemaId}"`
+- 验证 schemaId 存在：`apifox schema list --project <projectId>`
+- 确保 schemaId 为数字（不是 schema 名称）
+
+### 路径中误加了版本前缀
+- **除非明确要求，否则不要**在路径中添加 `/v1/`、`/v2/` 等
+- 使用 `/api/users` 而非 `/api/v1/users`

@@ -671,3 +671,75 @@ apifox endpoint list --project <projectId> --output json | jq '.[] | select(.met
 # 按名称搜索目录
 apifox folder list --project <projectId> --type endpoint --output json | jq '.[] | select(.name == "用户管理")'
 ```
+
+---
+
+## 常见陷阱与如何避免
+
+### 1. Request Body 中 `"type": "json"` 陷阱
+
+**问题：** 创建接口后，请求体在 Apifox Web UI 中显示为空。
+
+**原因：** requestBody 中使用了 `"type": "json"` —— 这是一个无效值，会导致请求体无法显示。
+
+**解决方案：** 完全删除 `type` 字段。requestBody 中 `type` 的有效值只有：`"none"`、`"application/x-www-form-urlencoded"`、`"graphql"`、`"application/x-msgpack"`。对于 JSON 请求体，不要设置 `type` 字段。
+
+```json
+// ❌ 错误
+"requestBody": { "type": "json", "jsonSchema": { ... } }
+
+// ✅ 正确
+"requestBody": {
+  "parameters": [],
+  "jsonSchema": { ... },
+  "required": true,
+  "description": "...",
+  "mediaType": "",
+  "examples": [],
+  "oasExtensions": ""
+}
+```
+
+### 2. 参数缺少 `id` 字段
+
+**问题：** 参数在 Web UI 中不显示。
+
+**解决方案：** 每个参数必须包含 `id` 字段，格式为 `name#index`（如 `page#0`、`pageSize#1`）。
+
+### 3. 数据模型引用使用名称而非 ID
+
+**问题：** `$ref` 引用数据模型后无法正确显示。
+
+**解决方案：** 使用数字 schemaId，而非模型名称：
+```json
+// ❌ 错误
+"$ref": "#/models/Activity"
+
+// ✅ 正确
+"$ref": "#/models/289099426"
+```
+
+### 4. 路径误加版本前缀
+
+**问题：** 接口路径被自动添加了 `/v1/` 前缀。
+
+**解决方案：** 除非用户明确要求，否则不要添加版本前缀。使用 `/api/users` 而非 `/api/v1/users`。
+
+### 5. 创建接口前未检查重复
+
+**问题：** 创建了重复的接口（相同 method + path）。
+
+**解决方案：** 创建前先检查：
+```bash
+apifox endpoint list --project <projectId> --output json | jq '.[] | select(.method == "get" and .path == "/api/users")'
+```
+
+### 6. 接口创建在错误的模块/目录
+
+**问题：** 接口创建到了错误的模块或目录中。
+
+**解决方案：** 创建前先探索项目结构，获取正确的 `moduleId` 和 `folderId`：
+```bash
+apifox folder list --project <projectId> --type endpoint
+apifox endpoint list --project <projectId>
+```

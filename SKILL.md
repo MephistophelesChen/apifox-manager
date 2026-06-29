@@ -752,8 +752,3 @@ This avoids specifying the `--project` parameter for every operation.
 ### Version Prefix Added to Paths
 - **DO NOT** add `/v1/`, `/v2/` etc. to paths unless explicitly requested
 - Use paths like `/api/users` not `/api/v1/users`
-
-### Data Model Reference Not Working
-- Use correct format: `"$ref": "#/models/{schemaId}"`
-- Verify schemaId exists: `apifox schema list --project <projectId>`
-- Ensure the schemaId is numeric (not the schema name)
