@@ -11,19 +11,30 @@ Apifox API documentation management and automated testing skill. Manage Apifox p
 
 **READ THIS FIRST before creating any endpoints!**
 
-### 1. Request Body Type Field - DO NOT USE "json"
+### 1. Request Body Type Field
 
-**WRONG:**
+**For JSON bodies, use `"type": "application/json"`** (完整 MIME 类型，不是 `"json"` 短写)。
+
+| 值 | 含义 |
+|---|---|
+| `"application/json"` | JSON 请求体 ← 最常用 |
+| `"none"` | 无请求体（GET/DELETE 等） |
+| `"application/x-www-form-urlencoded"` | 表单 |
+| `"graphql"` | GraphQL |
+| `"application/x-msgpack"` | MessagePack |
+
+**WRONG — 会导致 Web UI 不渲染请求体：**
 ```json
 "requestBody": {
-  "type": "json",  // ❌ INVALID! This will cause the request body to be empty in Web UI
+  "type": "json",  // ❌ 缺少 application/ 前缀
   "jsonSchema": { ... }
 }
 ```
 
-**CORRECT:**
+**CORRECT：**
 ```json
 "requestBody": {
+  "type": "application/json",
   "parameters": [],
   "jsonSchema": { ... },
   "required": true,
@@ -33,14 +44,6 @@ Apifox API documentation management and automated testing skill. Manage Apifox p
   "oasExtensions": ""
 }
 ```
-
-**Valid `type` values for requestBody:**
-- `"none"` - No request body
-- `"application/x-www-form-urlencoded"` - Form data
-- `"graphql"` - GraphQL
-- `"application/x-msgpack"` - MessagePack
-
-**For JSON request bodies, DO NOT set the `type` field at all!** Only set `jsonSchema` and other fields.
 
 ### 2. Complete Request Body Structure
 
@@ -69,16 +72,22 @@ Apifox API documentation management and automated testing skill. Manage Apifox p
 
 ### 3. Parameter Structure
 
-**Path and Query parameters must include:**
+**所有参数（path、query、header）必须包含 `id` 字段，格式 `name#index`：**
+
 ```json
 {
-  "id": "paramName#0",  // Format: name#index (e.g., "userId#0", "page#1")
-  "name": "paramName",
+  "id": "activityId#0",  // 格式: name#index
+  "name": "activityId",
   "required": true,
-  "description": "Parameter description",
-  "type": "string"  // Valid: "string", "number", "integer", "boolean", "array", "object"
+  "description": "Activity ID",
+  "type": "string"
 }
 ```
+
+**规则：**
+- path 参数：`"activityId#0"` — 即使只有一个 path 参数也不能省略 `id`
+- query 参数：`"page#0"`, `"pageSize#1"` — 索引在全局递增
+- **缺少 `id` → 参数在 Web UI 不显示**
 
 **Query parameters should also include `example`:**
 ```json
@@ -131,6 +140,7 @@ Each endpoint in the output includes `moduleId`. Use this when creating new endp
   "tags": ["Activity Management"],
   "folderId": 12345,
   "requestBody": {
+    "type": "application/json",
     "parameters": [],
     "jsonSchema": {
       "type": "object",
@@ -439,6 +449,7 @@ apifox endpoint list --project <projectId>
   "tags": ["User Management"],
   "folderId": 12345,
   "requestBody": {
+    "type": "application/json",
     "parameters": [],
     "jsonSchema": {
       "type": "object",
@@ -492,11 +503,45 @@ apifox endpoint list --project <projectId>
 ```
 
 **IMPORTANT REMINDERS:**
-- ❌ DO NOT use `"type": "json"` in requestBody
-- ✅ DO include all fields: `parameters`, `jsonSchema`, `required`, `description`, `mediaType`, `examples`, `oasExtensions`
+- ✅ DO use `"type": "application/json"` for JSON request bodies (not `"json"`)
+- ✅ DO include all fields: `type`, `parameters`, `jsonSchema`, `required`, `description`, `mediaType`, `examples`, `oasExtensions`
 - ✅ DO include `example` values for all fields
 - ✅ DO use proper parameter structure with `id` field (format: name#index)
 - ✅ DO use `$ref` format `"#/models/{schemaId}"` to reference data models
+- ❌ DO NOT use `"type": "json"` — invalid, causes empty request body in Web UI
+
+### 8. Response Examples Format
+
+`responseExamples` 用于在文档预览中生成响应示例。格式要求严格：
+
+**每条示例的 `data` 必须是 JSON 字符串（不是对象！）**
+
+```json
+"responseExamples": [
+  {
+    "name": "成功示例",
+    "responseId": 129972710,
+    "data": "{\n  \"success\": true,\n  \"code\": \"COMMON_000\",\n  \"data\": { \"reviewId\": \"abc-123\" }\n}"
+  }
+]
+```
+
+**关键规则：**
+- `data` 必须是 **字符串**，不是 JSON 对象。否则 Web UI 报 `e.replace is not a function`
+- `responseId` 必须匹配 `responses` 数组中的实际响应 ID（数字）
+- **警告！** `updateHttpEndpoint` 每次调用会重新生成所有 response ID。因此：
+  1. 先更新 responses
+  2. 再读取接口获取新的 response ID
+  3. 最后再更新 responseExamples（用新的 ID）
+
+### 9. Common Web UI Errors
+
+| Web UI 错误 | 根因 | 修复 |
+|---|---|---|
+| `e.replace is not a function` | `responseExamples.data` 是对象不是字符串 | 把 `data` 值改成 JSON 字符串 |
+| 请求体不显示 | `requestBody.type` 缺失或值为 `"json"` | 改为 `"application/json"` |
+| 响应示例不显示 | `responseId` 与 `responses` 中 ID 不匹配 | 先读接口获取最新 ID，再更新 |
+| 参数不显示 | 缺少 `id` 字段或格式不对 | 所有参数必须有 `"id": "name#index"` |
 
 ### Data Model Management
 

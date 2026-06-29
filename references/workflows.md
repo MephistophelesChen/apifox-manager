@@ -680,15 +680,16 @@ apifox folder list --project <projectId> --type endpoint --output json | jq '.[]
 
 **Problem:** After creating/updating an endpoint, the request body appears empty in Apifox Web UI.
 
-**Cause:** Using `"type": "json"` in the requestBody field.
+**Cause:** Using `"type": "json"` or omitting `type` in the requestBody field.
 
 **Solution:** 
-- Remove the `type` field from requestBody
-- Use the complete structure: `parameters`, `jsonSchema`, `required`, `description`, `mediaType`, `examples`, `oasExtensions`
+- For JSON bodies, use `"type": "application/json"` (完整 MIME 类型)
+- Use the complete structure: `type`, `parameters`, `jsonSchema`, `required`, `description`, `mediaType`, `examples`, `oasExtensions`
 
 **Correct requestBody structure:**
 ```json
 "requestBody": {
+  "type": "application/json",
   "parameters": [],
   "jsonSchema": {
     "type": "object",
@@ -762,6 +763,32 @@ apifox folder list --project <projectId> --type endpoint --output json | jq '.[]
 - Use: `apifox export --project <projectId> --format openapi --output ./output.json`
 - Supported formats: `openapi`, `markdown`, `html`, `postman`, `apifox`
 
+### 7. Response Examples Crash Web UI
+
+**Problem:** Web UI shows `e.replace is not a function` error.
+
+**Cause:** `responseExamples[].data` is a JSON object instead of a JSON string.
+
+**Solution:**
+- `data` must be a **string**, not an object
+- Use escaped JSON: `"{\"success\": true, ...}"`
+- `responseId` must match an actual response ID from the `responses` array
+- **Warning:** Each `updateHttpEndpoint` call regenerates all response IDs. You must:
+  1. Update responses first
+  2. Re-read the endpoint to get new response IDs
+  3. Then update responseExamples with the new IDs
+
+**Correct responseExamples format:**
+```json
+"responseExamples": [
+  {
+    "name": "Success",
+    "responseId": 129972710,
+    "data": "{\n  \"success\": true,\n  \"code\": \"COMMON_000\"\n}"
+  }
+]
+```
+
 ---
 
 ## Best Practices Summary
@@ -776,3 +803,14 @@ apifox folder list --project <projectId> --type endpoint --output json | jq '.[]
 8. **Verify in Web UI** - Always check that endpoints display correctly
 9. **Get confirmation** - Inform user before making changes
 10. **Validate before creating** - Use `cli-schema validate` for complex JSON
+
+---
+
+## Common Web UI Error Lookup
+
+| Web UI 错误 | 根因 | 修复 |
+|---|---|---|
+| `e.replace is not a function` | `responseExamples.data` 是对象不是字符串 | 把 `data` 值改成 JSON 字符串 |
+| 请求体不显示 | `requestBody.type` 缺失或值为 `"json"` | 改为 `"application/json"` |
+| 响应示例不显示 | `responseId` 与 `responses` 中 ID 不匹配 | 先读接口获取最新 ID，再更新 |
+| 参数不显示 | 缺少 `id` 字段或格式不对 | 所有参数必须有 `"id": "name#index"` |

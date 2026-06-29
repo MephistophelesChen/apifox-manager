@@ -15,12 +15,12 @@ This document captures key lessons learned from real-world usage of the Apifox C
 
 ## Request Body Configuration
 
-### The Golden Rule: NO "type": "json"
+### The Golden Rule: Use "type": "application/json" (not "json")
 
 **WRONG:**
 ```json
 "requestBody": {
-  "type": "json",
+  "type": "json",  // ❌ 缺少 application/ 前缀
   "jsonSchema": { ... }
 }
 ```
@@ -30,6 +30,7 @@ This will cause the request body to appear empty in the Apifox Web UI.
 **CORRECT:**
 ```json
 "requestBody": {
+  "type": "application/json",
   "parameters": [],
   "jsonSchema": {
     "type": "object",
@@ -46,12 +47,11 @@ This will cause the request body to appear empty in the Apifox Web UI.
 ### Valid Type Values
 
 The `type` field in requestBody accepts only these values:
+- `"application/json"` - JSON request body ← 最常用
 - `"none"` - No request body
 - `"application/x-www-form-urlencoded"` - Form data
 - `"graphql"` - GraphQL queries
 - `"application/x-msgpack"` - MessagePack format
-
-**For JSON request bodies, simply omit the `type` field entirely.**
 
 ### Complete Request Body Template
 
@@ -59,6 +59,7 @@ Use this template for all POST/PUT/PATCH endpoints with JSON bodies:
 
 ```json
 "requestBody": {
+  "type": "application/json",
   "parameters": [],
   "jsonSchema": {
     "type": "object",
@@ -168,6 +169,32 @@ Use the numeric `id` (289099426), not the name ("Activity").
 
 ---
 
+## Response Examples Format
+
+`responseExamples` 用于在文档预览中生成响应示例。格式要求严格：
+
+**每条示例的 `data` 必须是 JSON 字符串（不是对象！）**
+
+```json
+"responseExamples": [
+  {
+    "name": "成功示例",
+    "responseId": 129972710,
+    "data": "{\n  \"success\": true,\n  \"code\": \"COMMON_000\"\n}"
+  }
+]
+```
+
+**关键规则：**
+- `data` 必须是 **字符串**，不是 JSON 对象。否则 Web UI 报 `e.replace is not a function`
+- `responseId` 必须匹配 `responses` 数组中的实际响应 ID（数字）
+- **警告！** `updateHttpEndpoint` 每次调用会重新生成所有 response ID。因此：
+  1. 先更新 responses
+  2. 再读取接口获取新的 response ID
+  3. 最后再更新 responseExamples（用新的 ID）
+
+---
+
 ## Project Organization
 
 ### Discover Module IDs
@@ -226,6 +253,7 @@ Only add version prefixes if explicitly requested by the user.
 **CORRECT:**
 ```json
 "requestBody": {
+  "type": "application/json",
   "parameters": [],
   "jsonSchema": { ... },
   "required": true,
@@ -291,6 +319,35 @@ The --output flag is the preferred way to export files.
 
 Use numeric schemaId, not the schema name.
 
+### 6. Response Examples Data Format
+
+**WRONG:**
+```json
+"responseExamples": [
+  {
+    "name": "Success",
+    "responseId": 129972710,
+    "data": {
+      "success": true,
+      "code": "COMMON_000"
+    }
+  }
+]
+```
+
+**CORRECT:**
+```json
+"responseExamples": [
+  {
+    "name": "Success",
+    "responseId": 129972710,
+    "data": "{\n  \"success\": true,\n  \"code\": \"COMMON_000\"\n}"
+  }
+]
+```
+
+`data` 必须是 JSON 字符串，不是对象。否则 Web UI 报 `e.replace is not a function`。
+
 ---
 
 ## Verification Checklist
@@ -327,9 +384,9 @@ After creating or updating endpoints, verify:
 
 1. **Always explore first** - List project structure before making changes
 2. **Use complete structures** - Include all required fields in requestBody and parameters
-3. **Never use "type": "json"** - Omit the type field for JSON request bodies
+3. **Use `"type": "application/json"`** - For JSON request bodies (not `"json"`, not omitted)
 4. **Include examples** - Add example values for all fields
-5. **Use proper IDs** - Follow `name#index` format for parameter IDs
+5. **Use proper IDs** - Follow `name#index` format for parameter IDs (all params, including path)
 6. **Reference by ID** - Use numeric schemaId for data model references
 7. **No version prefixes** - Don't add `/v1/` etc. unless explicitly requested
 8. **Verify in Web UI** - Always check that endpoints display correctly
@@ -338,11 +395,23 @@ After creating or updating endpoints, verify:
 
 ---
 
+## Common Web UI Error Lookup
+
+| Web UI 错误 | 根因 | 修复 |
+|---|---|---|
+| `e.replace is not a function` | `responseExamples.data` 是对象不是字符串 | 把 `data` 值改成 JSON 字符串 |
+| 请求体不显示 | `requestBody.type` 缺失或值为 `"json"` | 改为 `"application/json"` |
+| 响应示例不显示 | `responseId` 与 `responses` 中 ID 不匹配 | 先读接口获取最新 ID，再更新 |
+| 参数不显示 | 缺少 `id` 字段或格式不对 | 所有参数必须有 `"id": "name#index"` |
+
+---
+
 ## Quick Reference
 
 ### Request Body Template (JSON)
 ```json
 "requestBody": {
+  "type": "application/json",
   "parameters": [],
   "jsonSchema": { "type": "object", "properties": { ... } },
   "required": true,
