@@ -95,8 +95,15 @@
 | `endpoint list` | 列出接口 | `apifox endpoint list --project <projectId>` |
 | `endpoint get` | 查看接口详情 | `apifox endpoint get <endpointId> --project <projectId>` |
 | `endpoint create` | 创建接口 | `apifox endpoint create --project <projectId> --file ./endpoint.json` |
+| `endpoint create` | 在指定目录创建接口 | `apifox endpoint create --project <projectId> --folder-id <folderId> --file ./endpoint.json` |
 | `endpoint update` | 更新接口 | `apifox endpoint update <endpointId> --project <projectId> --file ./endpoint.json` |
 | `endpoint delete` | 删除接口 | `apifox endpoint delete <endpointId> --project <projectId>` |
+
+**重要说明：**
+- `endpoint list` 输出包含每个接口的 `moduleId` 和 `folderId`
+- 在 JSON 文件中使用 `folderId` 或在 CLI 命令中使用 `--folder-id` 将接口放置在特定目录中
+- 如果未指定 folderId，默认值为 0（根目录）
+- 要发现模块 ID：`apifox endpoint list --project <projectId> --output json | jq '.[].moduleId'`
 
 ### 数据模型
 

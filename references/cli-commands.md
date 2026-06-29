@@ -95,8 +95,15 @@
 | `endpoint list` | List interfaces | `apifox endpoint list --project <projectId>` |
 | `endpoint get` | View interface details | `apifox endpoint get <endpointId> --project <projectId>` |
 | `endpoint create` | Create interface | `apifox endpoint create --project <projectId> --file ./endpoint.json` |
+| `endpoint create` | Create interface in specific folder | `apifox endpoint create --project <projectId> --folder-id <folderId> --file ./endpoint.json` |
 | `endpoint update` | Update interface | `apifox endpoint update <endpointId> --project <projectId> --file ./endpoint.json` |
 | `endpoint delete` | Delete interface | `apifox endpoint delete <endpointId> --project <projectId>` |
+
+**Important Notes:**
+- The `endpoint list` output includes `moduleId` and `folderId` for each endpoint
+- Use `folderId` in the JSON file or `--folder-id` CLI flag to place endpoints in specific folders
+- Default `folderId` is 0 (root) if not specified
+- To discover module IDs: `apifox endpoint list --project <projectId> --output json | jq '.[].moduleId'`
 
 ### Data Models
 

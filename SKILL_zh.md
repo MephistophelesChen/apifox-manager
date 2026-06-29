@@ -7,6 +7,44 @@ description: "Apifox API 文档管理与自动化测试技能。用于管理 Api
 
 Apifox API 文档管理与自动化测试技能。通过 Apifox CLI 对项目进行全面管理，包括接口设计、自动化测试、环境配置、数据导入导出、分支协作等。
 
+## 项目结构（理解拓扑）
+
+在进行任何修改之前，先了解 Apifox 项目的组织方式：
+
+```
+Team（团队）
+└── Project（项目，通过 projectId 标识）
+    ├── Module 1（模块，如"用户服务"）← 每个模块 = 独立的 OpenAPI 规范
+    │   ├── 接口目录树（--type endpoint，独立目录树）
+    │   │   ├── 目录："用户管理"（ID: 1001）
+    │   │   │   ├── 接口：GET /api/users（moduleId: 501, folderId: 1001）
+    │   │   │   ├── 接口：POST /api/users
+    │   │   │   └── 接口：GET /api/users/{id}
+    │   │   ├── 目录："认证"（ID: 1002）
+    │   │   │   ├── 接口：POST /auth/login
+    │   │   │   └── 接口：POST /auth/logout
+    │   ├── 数据模型目录树（--type schema，独立目录树）
+    │   ├── 场景用例目录树（--type test-scenario）
+    │   └── 环境（开发、测试、生产）
+    ├── Module 2（模块，如"订单服务"）
+    │   └── （结构同上）
+    └── 分支（main, sprint/xxx, ai/xxx）
+```
+
+**关键概念：**
+- **模块（Module）**：按服务/微服务对端点进行分组。每个模块有自己的环境基础 URL，对应独立的 OpenAPI 规范文件。
+- **目录（Folder）**：在模块内对端点进行逻辑分组（如"用户管理"、"订单管理"）。每种资源类型有**独立的**目录树。
+- **端点（Endpoint）**：属于一个模块（`moduleId`）和一个目录（`folderId`）。创建时必须指定两者。
+- **标签（Tag）**：提供跨目录的分类。
+- **环境（Environment）**：在分支和项目级别共享。
+
+**放置端点需要三个 ID：**
+- `projectId` — 来自 `apifox project list`
+- `moduleId` — 来自 `apifox endpoint list` 输出（每个端点包含 `moduleId`）
+- `folderId` — 来自 `apifox folder list --project <id> --type endpoint`
+
+**在创建或移动资源之前，务必先探索此结构。**
+
 ## 工作流程
 
 ### 1. 环境检查与准备
@@ -33,7 +71,37 @@ apifox whoami
 apifox login --with-token <你的令牌>
 ```
 
-### 2. 操作前确认
+### 2. 探索项目结构（强制 - 先读后写）
+
+**硬性规则：在创建任何资源之前，必须先探索项目结构。**
+
+```bash
+# 1. 列出目录以了解模块结构
+apifox folder list --project <projectId> --type endpoint
+apifox folder list --project <projectId> --type schema
+apifox folder list --project <projectId> --type test-scenario
+
+# 2. 列出现有端点以避免重复（输出包含 moduleId 和 folderId）
+apifox endpoint list --project <projectId> --output json
+
+# 3. 列出现有环境
+apifox environment list --project <projectId>
+
+# 4. 列出数据模型
+apifox schema list --project <projectId>
+
+# 5. 列出测试用例和场景
+apifox test-case list --project <projectId>
+apifox test-scenario list --project <projectId>
+```
+
+**硬性规则：**
+- **未列出项目结构前，不得创建任何资源**
+- **创建端点前，检查 PATH/METHOD 组合是否已存在**
+- **创建目录前，检查同名目录是否已存在**
+- **更新前，获取当前资源状态**
+
+### 3. 操作前确认
 
 **重要原则**：在执行任何可能修改项目的操作前，必须明确告知用户将要做什么，得到明确答复后再行动。
 
@@ -42,16 +110,17 @@ apifox login --with-token <你的令牌>
 我将要执行以下操作：
 - 操作类型：创建接口
 - 目标项目：项目 ID <your-project-id>
+- 目标目录：用户管理（ID: 12345）
 - 操作详情：创建一个 GET /api/users 接口，用于获取用户列表
 
 请确认是否继续？
 ```
 
-### 3. 执行操作
+### 4. 执行操作
 
 根据用户需求选择合适的命令组合。常见操作流程见 `references/workflows.md`。
 
-### 4. 验证结果
+### 5. 验证结果
 
 操作完成后，验证结果是否符合预期：
 ```bash
@@ -73,6 +142,9 @@ apifox endpoint list --project <projectId>
 # 创建接口（需要 JSON 文件）
 apifox endpoint create --project <projectId> --file ./endpoint.json
 
+# 在指定目录创建接口
+apifox endpoint create --project <projectId> --folder-id <folderId> --file ./endpoint.json
+
 # 更新接口
 apifox endpoint update <endpointId> --project <projectId> --file ./endpoint-update.json
 
@@ -80,7 +152,7 @@ apifox endpoint update <endpointId> --project <projectId> --file ./endpoint-upda
 apifox endpoint delete <endpointId> --project <projectId>
 ```
 
-**接口创建 JSON 格式示例：**
+**接口创建 JSON 格式示例（包含 folderId）：**
 ```json
 {
   "name": "获取用户列表",
@@ -89,6 +161,7 @@ apifox endpoint delete <endpointId> --project <projectId>
   "status": "designing",
   "description": "获取系统中的所有用户",
   "tags": ["用户管理"],
+  "folderId": "<folderId>",
   "parameters": {
     "query": [
       {
@@ -109,6 +182,21 @@ apifox endpoint delete <endpointId> --project <projectId>
     }
   ]
 }
+```
+
+**如何获取 folderId：**
+```bash
+# 列出目录以找到正确的目录 ID
+apifox folder list --project <projectId> --type endpoint --output json
+
+# 在输出中查找目录名称，例如：
+# {
+#   "id": 12345,
+#   "name": "用户管理",
+#   "parentId": 0,
+#   "type": "endpoint"
+# }
+# 在接口创建 JSON 中使用此 ID
 ```
 
 ### 数据模型管理
@@ -204,6 +292,29 @@ apifox cli-schema validate endpoint-create --file ./endpoint.json
 
 详细的常见工作流程见 `references/workflows.md`。
 
+## 先读后写模式
+
+**所有更新操作的强制模式：**
+
+```bash
+# 1. 读取：获取当前资源状态
+apifox endpoint get <endpointId> --project <projectId> --output json > current.json
+
+# 2. 计划：修改 JSON（仅修改需要更改的字段）
+
+# 3. 显示差异：展示将要更改的内容
+echo "将要应用的更改："
+diff current.json updated.json
+
+# 4. 确认：获取用户批准
+
+# 5. 执行：应用更新
+apifox endpoint update <endpointId> --project <projectId> --file ./updated.json
+
+# 6. 验证：确认更改
+apifox endpoint get <endpointId> --project <projectId>
+```
+
 ## 项目配置
 
 可以在项目根目录创建 `.apifox/settings.json` 保存默认项目 ID：
@@ -218,11 +329,13 @@ apifox cli-schema validate endpoint-create --file ./endpoint.json
 
 ## 注意事项
 
-1. **操作前确认**：任何修改操作前都要告知用户并获得确认
-2. **Schema 校验**：创建复杂资源前先用 `cli-schema validate` 校验 JSON 文件
-3. **分支保护**：主分支默认受保护，需要通过合并请求进行修改
-4. **数据备份**：重要操作前建议先导出项目数据
-5. **权限检查**：确保用户有足够的项目权限执行相应操作
+1. **先探索**：在进行任何修改之前，务必先探索项目结构
+2. **使用 folderId**：将端点放置在适当的目录中，而不是根目录
+3. **操作前确认**：任何修改操作前都要告知用户并获得确认
+4. **Schema 校验**：创建复杂资源前先用 `cli-schema validate` 校验 JSON 文件
+5. **分支保护**：主分支默认受保护，需要通过合并请求进行修改
+6. **数据备份**：重要操作前建议先导出项目数据
+7. **权限检查**：确保用户有足够的项目权限执行相应操作
 
 ## 故障排除
 
@@ -240,3 +353,8 @@ apifox cli-schema validate endpoint-create --file ./endpoint.json
 - 使用 `cli-schema validate` 校验 JSON 文件
 - 检查必填字段是否完整
 - 确认字段类型和格式符合 Schema 要求
+
+### 端点创建到了错误的目录
+- 先列出目录：`apifox folder list --project <projectId> --type endpoint`
+- 在 JSON 中使用 `folderId` 或在 CLI 命令中使用 `--folder-id`
+- 如果未指定 folderId，默认值为 0（根目录）

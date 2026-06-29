@@ -3,7 +3,9 @@
 ## Table of Contents
 
 - [Project Initialization](#project-initialization)
+- [Project Exploration (MANDATORY)](#project-exploration-mandatory)
 - [Interface Design Workflow](#interface-design-workflow)
+- [Read-Before-Write Pattern](#read-before-write-pattern)
 - [Automated Testing Workflow](#automated-testing-workflow)
 - [Environment Configuration Workflow](#environment-configuration-workflow)
 - [Data Import/Export Workflow](#data-importexport-workflow)
@@ -54,125 +56,305 @@ echo '{"projectId": "<your-project-id>"}' > .apifox/settings.json
 
 ---
 
-## Interface Design Workflow
+## Project Exploration (MANDATORY)
 
-### Create New Interface
+**HARD RULE: You MUST explore the project structure BEFORE creating any resource.**
+
+### Complete Project Exploration Script
 
 ```bash
-# 1. View interface creation JSON Schema
+#!/bin/bash
+PROJECT_ID="<your-project-id>"
+
+echo "=== 1. List Endpoint Folders (get folderIds) ==="
+apifox folder list --project $PROJECT_ID --type endpoint
+
+echo "=== 2. List Schema Folders ==="
+apifox folder list --project $PROJECT_ID --type schema
+
+echo "=== 3. List Test Scenario Folders ==="
+apifox folder list --project $PROJECT_ID --type test-scenario
+
+echo "=== 4. List All Endpoints (get moduleIds) ==="
+apifox endpoint list --project $PROJECT_ID --output json
+
+echo "=== 5. List Environments ==="
+apifox environment list --project $PROJECT_ID
+
+echo "=== 6. List Data Models ==="
+apifox schema list --project $PROJECT_ID
+
+echo "=== 7. List Test Cases ==="
+apifox test-case list --project $PROJECT_ID
+
+echo "=== 8. List Test Scenarios ==="
+apifox test-scenario list --project $PROJECT_ID
+
+echo "=== 9. List Branches ==="
+apifox branch list --project $PROJECT_ID --type all
+```
+
+### Understanding the Output
+
+**Folder List Output:**
+```json
+{
+  "id": 12345,
+  "name": "User Management",
+  "parentId": 0,
+  "type": "endpoint"
+}
+```
+- `id` = folderId to use when creating endpoints
+- `parentId` = 0 means root level, otherwise it's a sub-folder
+
+**Endpoint List Output:**
+```json
+{
+  "id": 67890,
+  "name": "Get User List",
+  "method": "get",
+  "path": "/api/users",
+  "moduleId": 501,
+  "folderId": 12345,
+  "status": "designing"
+}
+```
+- `moduleId` = which module this endpoint belongs to
+- `folderId` = which folder this endpoint is in
+
+### How to Find the Right Folder
+
+```bash
+# List all endpoint folders
+apifox folder list --project <projectId> --type endpoint
+
+# If you need to find a specific folder by name:
+apifox folder list --project <projectId> --type endpoint --output json | jq '.[] | select(.name == "User Management")'
+
+# If you need to find sub-folders:
+apifox folder list --project <projectId> --type endpoint --folder-id <parentFolderId>
+```
+
+### How to Check if Endpoint Already Exists
+
+```bash
+# List all endpoints and check for duplicates
+apifox endpoint list --project <projectId> --output json | jq '.[] | select(.method == "get" and .path == "/api/users")'
+
+# If empty, safe to create. If not empty, endpoint already exists.
+```
+
+---
+
+## Interface Design Workflow
+
+### Create New Endpoint (with folderId)
+
+```bash
+# 1. EXPLORE: List folders to find the correct folderId
+apifox folder list --project <projectId> --type endpoint
+# Note the folderId for "User Management" (e.g., 12345)
+
+# 2. EXPLORE: Check if endpoint already exists
+apifox endpoint list --project <projectId> --output json | jq '.[] | select(.method == "get" and .path == "/api/users")'
+# If empty, proceed. If not, endpoint already exists.
+
+# 3. VIEW SCHEMA: Check the required JSON structure
 apifox cli-schema get endpoint-create
 
-# 2. Create interface JSON file
+# 4. CREATE JSON: Prepare endpoint.json with folderId
 cat > new-endpoint.json << 'EOF'
 {
-  "name": "Create User",
-  "method": "post",
+  "name": "Get User List",
+  "method": "get",
   "path": "/api/users",
   "status": "designing",
-  "description": "Create a new user",
+  "description": "Get all users in the system",
   "tags": ["User Management"],
-  "requestBody": {
-    "type": "application/json",
-    "jsonSchema": {
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "Username"
-        },
-        "email": {
-          "type": "string",
-          "description": "Email"
-        }
-      },
-      "required": ["name", "email"]
-    }
+  "folderId": 12345,
+  "parameters": {
+    "query": [
+      {
+        "id": "page#0",
+        "name": "page",
+        "required": false,
+        "description": "Page number",
+        "type": "number"
+      }
+    ]
   },
   "responses": [
     {
       "name": "Success",
-      "code": 201,
+      "code": 200,
       "contentType": "json",
-      "description": "Created successfully"
+      "description": "Return user list"
     }
   ]
 }
 EOF
 
-# 3. Validate JSON file
+# 5. VALIDATE: Check JSON against schema
 apifox cli-schema validate endpoint-create --file new-endpoint.json
 
-# 4. Create interface
+# 6. CONFIRM: Show user what will be created
+echo "Will create: GET /api/users in folder 'User Management' (ID: 12345)"
+
+# 7. CREATE: Create the endpoint
 apifox endpoint create --project <projectId> --file new-endpoint.json
+
+# 8. VERIFY: Confirm creation
+apifox endpoint get <newEndpointId> --project <projectId>
 ```
 
-### Batch Create Interfaces
+### Create New Folder
 
 ```bash
-# 1. Prepare interface list JSON
+# 1. EXPLORE: List existing folders to check for duplicates
+apifox folder list --project <projectId> --type endpoint
+# Check if "User Management" already exists
+
+# 2. CREATE: Create folder at root level
+apifox folder create --project <projectId> --type endpoint --name "User Management"
+
+# 3. CREATE SUB-FOLDER: Create under parent
+apifox folder create --project <projectId> --type endpoint --name "Auth" --parent <parentFolderId>
+
+# 4. VERIFY: List folders to confirm
+apifox folder list --project <projectId> --type endpoint
+```
+
+### Batch Create Endpoints
+
+```bash
+# 1. EXPLORE: List folders to get folderIds
+apifox folder list --project <projectId> --type endpoint --output json > folders.json
+
+# 2. EXPLORE: List existing endpoints to avoid duplicates
+apifox endpoint list --project <projectId> --output json > existing.json
+
+# 3. PREPARE: Create endpoints JSON with folderIds
 cat > endpoints.json << 'EOF'
 [
   {
     "name": "Get User List",
     "method": "get",
     "path": "/api/users",
+    "folderId": 12345,
     "status": "designing"
   },
   {
     "name": "Get User Details",
     "method": "get",
     "path": "/api/users/{id}",
+    "folderId": 12345,
     "status": "designing"
   },
   {
     "name": "Update User",
     "method": "put",
     "path": "/api/users/{id}",
+    "folderId": 12345,
     "status": "designing"
   }
 ]
 EOF
 
-# 2. Loop to create interfaces
+# 4. VALIDATE: Check each endpoint against schema
 for i in $(seq 0 2); do
-  echo "[$i]" | jq -c "." > temp.json
+  jq ".[$i]" endpoints.json > temp-endpoint.json
+  apifox cli-schema validate endpoint-create --file temp-endpoint.json
+done
+
+# 5. CREATE: Loop to create endpoints
+for i in $(seq 0 2); do
   jq ".[$i]" endpoints.json > temp-endpoint.json
   apifox endpoint create --project <projectId> --file temp-endpoint.json
 done
 ```
 
-### Update Interface Status
+---
+
+## Read-Before-Write Pattern
+
+**MANDATORY for all update operations:**
+
+### Update Endpoint (Read-Before-Write)
 
 ```bash
-# Batch update interface status
-apifox endpoint list --project <projectId> --output json | \
-  jq -r '.data[].id' | while read endpoint_id; do
-    apifox endpoint update $endpoint_id --project <projectId> --status testing
-  done
+# 1. READ: Get current endpoint state
+apifox endpoint get <endpointId> --project <projectId> --output json > current.json
+
+# 2. PLAN: Make changes to the JSON
+# Example: Update description and add a new parameter
+jq '.description = "Updated description" | .parameters.query += [{"id": "limit#0", "name": "limit", "required": false, "description": "Number of items per page", "type": "number"}]' current.json > updated.json
+
+# 3. SHOW DIFF: Display what will change
+echo "Changes to apply:"
+diff current.json updated.json
+
+# 4. CONFIRM: Get user approval
+echo "Please confirm the above changes. Continue? (y/n)"
+
+# 5. EXECUTE: Apply the update
+apifox endpoint update <endpointId> --project <projectId> --file updated.json
+
+# 6. VERIFY: Confirm the change
+apifox endpoint get <endpointId> --project <projectId>
+```
+
+### Update Folder (Read-Before-Write)
+
+```bash
+# 1. READ: Get current folder state
+apifox folder list --project <projectId> --type endpoint --output json | jq '.[] | select(.id == <folderId>)' > current-folder.json
+
+# 2. PLAN: Make changes
+jq '.name = "New Folder Name"' current-folder.json > updated-folder.json
+
+# 3. SHOW DIFF
+diff current-folder.json updated-folder.json
+
+# 4. CONFIRM
+
+# 5. EXECUTE
+apifox folder update <folderId> --project <projectId> --type endpoint --name "New Folder Name"
+
+# 6. VERIFY
+apifox folder list --project <projectId> --type endpoint
 ```
 
 ---
 
 ## Automated Testing Workflow
 
-### Create Test Case
+### Create Test Case (with endpoint discovery)
 
 ```bash
-# 1. View test case creation JSON Schema
+# 1. EXPLORE: List endpoints to find the endpointId
+apifox endpoint list --project <projectId> --output json
+# Note the endpointId for the endpoint you want to test (e.g., 67890)
+
+# 2. EXPLORE: Get endpoint details to find responseId
+apifox endpoint get 67890 --project <projectId> --output json
+# Note the responseId from the responses array (e.g., 11111)
+
+# 3. VIEW SCHEMA: Check test case creation schema
 apifox cli-schema get test-case-create
 
-# 2. Create test case JSON
+# 4. CREATE JSON: Prepare test case with endpointId and responseId
 cat > test-case.json << 'EOF'
 {
   "name": "Test Get User List",
-  "endpointId": "<endpointId>",
-  "responseId": "<responseId>",
+  "endpointId": 67890,
+  "responseId": 11111,
   "steps": [
     {
       "type": "httpApi",
       "name": "Send Request",
-      "httpApiId": "<endpointId>",
-      "httpApiCaseId": "<caseId>"
+      "httpApiId": 67890,
+      "httpApiCaseId": 22222
     }
   ],
   "assertions": [
@@ -185,17 +367,24 @@ cat > test-case.json << 'EOF'
 }
 EOF
 
-# 3. Create test case
+# 5. VALIDATE
+apifox cli-schema validate test-case-create --file test-case.json
+
+# 6. CREATE
 apifox test-case create --project <projectId> --file test-case.json
 ```
 
-### Create Scenario Case
+### Create Scenario Case (with multiple endpoints)
 
 ```bash
-# 1. View scenario case creation JSON Schema
-apifox cli-schema get test-scenario-create
+# 1. EXPLORE: List all endpoints to find IDs
+apifox endpoint list --project <projectId> --output json
+# Note: createEndpointId, getEndpointId, updateEndpointId
 
-# 2. Create scenario case JSON
+# 2. EXPLORE: List test cases to find caseIds
+apifox test-case list --project <projectId> --output json
+
+# 3. CREATE SCENARIO
 cat > scenario.json << 'EOF'
 {
   "name": "User Management Complete Flow",
@@ -204,42 +393,45 @@ cat > scenario.json << 'EOF'
     {
       "type": "httpApi",
       "name": "Create User",
-      "httpApiId": "<createEndpointId>",
-      "httpApiCaseId": "<createCaseId>"
+      "httpApiId": <createEndpointId>,
+      "httpApiCaseId": <createCaseId>
     },
     {
       "type": "httpApi",
       "name": "Query User",
-      "httpApiId": "<getEndpointId>",
-      "httpApiCaseId": "<getCaseId>"
+      "httpApiId": <getEndpointId>,
+      "httpApiCaseId": <getCaseId>
     },
     {
       "type": "httpApi",
       "name": "Update User",
-      "httpApiId": "<updateEndpointId>",
-      "httpApiCaseId": "<updateCaseId>"
+      "httpApiId": <updateEndpointId>,
+      "httpApiCaseId": <updateCaseId>
     }
   ]
 }
 EOF
 
-# 3. Create scenario case
+# 4. VALIDATE AND CREATE
+apifox cli-schema validate test-scenario-create --file scenario.json
 apifox test-scenario create --project <projectId> --file scenario.json
 ```
 
 ### Run Tests
 
 ```bash
-# 1. View available environments
+# 1. EXPLORE: List available environments
 apifox environment list --project <projectId>
+# Note the environmentId (e.g., 358171)
 
-# 2. Run scenario case
+# 2. EXPLORE: List test scenarios
+apifox test-scenario list --project <projectId>
+# Note the scenarioId (e.g., 637132)
+
+# 3. RUN: Run scenario case
 apifox test-scenario run <scenarioId> --project <projectId> --environment <envId>
 
-# 3. Run test suite
-apifox test-suite run <suiteId> --project <projectId> --environment <envId>
-
-# 4. Use apifox run (with report)
+# 4. RUN WITH REPORT: Use apifox run for detailed reports
 apifox run -t <scenarioId> -e <envId> -r cli,html --upload-report
 ```
 
@@ -250,29 +442,36 @@ apifox run -t <scenarioId> -e <envId> -r cli,html --upload-report
 ### Create Environment
 
 ```bash
-# 1. Create development environment
+# 1. EXPLORE: List existing environments
+apifox environment list --project <projectId>
+# Check if "Development" already exists
+
+# 2. CREATE: Create development environment
 apifox environment create "Development" --project <projectId> --base-url http://localhost:3000
 
-# 2. Create testing environment
+# 3. CREATE: Create testing environment
 apifox environment create "Testing" --project <projectId> --base-url https://test-api.example.com
 
-# 3. Create production environment
+# 4. CREATE: Create production environment
 apifox environment create "Production" --project <projectId> --base-url https://api.example.com
 ```
 
 ### Configure Environment Variables
 
 ```bash
-# 1. Set global variable
+# 1. EXPLORE: List existing variables
+apifox variables list --project <projectId> --scope global
+
+# 2. SET: Set global variable
 apifox variables set --project <projectId> --scope global --key API_KEY --value "your-api-key"
 
-# 2. Set environment variable
+# 3. SET: Set environment variable
 apifox variables set --project <projectId> --scope environment --key BASE_URL --value "http://localhost:3000"
 
-# 3. Import variables
+# 4. IMPORT: Import variables from file
 apifox variables import --project <projectId> --scope global --file variables.json
 
-# 4. Export variables
+# 5. EXPORT: Export variables to file
 apifox variables export --project <projectId> --scope global --output exported-variables.json
 ```
 
@@ -283,50 +482,31 @@ apifox variables export --project <projectId> --scope global --output exported-v
 ### Import OpenAPI/Swagger
 
 ```bash
-# 1. Import OpenAPI file
+# 1. EXPLORE: List existing endpoints to understand current state
+apifox endpoint list --project <projectId>
+# Note: Import will merge or overwrite based on settings
+
+# 2. IMPORT: Import OpenAPI file
 apifox import --project <projectId> --format openapi --file ./swagger.json
 
-# 2. Import Postman collection
-apifox import --project <projectId> --format postman --file ./postman-collection.json
-
-# 3. Import HAR file
-apifox import --project <projectId> --format har --file ./network.har
+# 3. VERIFY: List endpoints to confirm import
+apifox endpoint list --project <projectId>
 ```
 
 ### Export Project Data
 
 ```bash
-# 1. Export as OpenAPI
+# 1. EXPORT: Export as OpenAPI
 apifox export --project <projectId> --format openapi --output ./openapi.json
 
-# 2. Export as Markdown
+# 2. EXPORT: Export as Markdown
 apifox export --project <projectId> --format markdown --output ./api-docs.md
 
-# 3. Export as HTML
+# 3. EXPORT: Export as HTML
 apifox export --project <projectId> --format html --output ./api-docs.html
 
-# 4. Export as Postman
+# 4. EXPORT: Export as Postman
 apifox export --project <projectId> --format postman --output ./postman.json
-```
-
-### Auto Import Configuration
-
-```bash
-# 1. Create auto import setting
-cat > auto-import.json << 'EOF'
-{
-  "name": "GitHub Repo Sync",
-  "sourceType": "git",
-  "sourceConfig": {
-    "repoUrl": "https://github.com/your-org/your-repo",
-    "filePath": "docs/openapi.json",
-    "branch": "main"
-  },
-  "schedule": "daily"
-}
-EOF
-
-apifox import auto-import create --project <projectId> --file auto-import.json
 ```
 
 ---
@@ -336,38 +516,45 @@ apifox import auto-import create --project <projectId> --file auto-import.json
 ### Create Feature Branch
 
 ```bash
-# 1. Create iteration branch
+# 1. EXPLORE: List existing branches
+apifox branch list --project <projectId> --type all
+# Check if branch already exists
+
+# 2. CREATE: Create iteration branch
 apifox branch create --project <projectId> --type sprint --name "feature/user-management" --from main
 
-# 2. Switch to new branch (in Apifox client)
+# 3. SWITCH: Switch to new branch (in Apifox client)
 
-# 3. Create interface in branch
+# 4. CREATE ENDPOINT: Create interface in branch
 apifox endpoint create --project <projectId> --branch "feature/user-management" --file endpoint.json
 ```
 
 ### Merge Branch
 
 ```bash
-# 1. Preview merge diff
+# 1. PREVIEW: Preview merge diff
 apifox merge-request preview --project <projectId> --from "feature/user-management" --to main
 
-# 2. Direct merge (unprotected branches)
+# 2. MERGE: Direct merge (unprotected branches)
 apifox branch merge --project <projectId> --from "feature/user-management" --to main
 
-# 3. Create merge request (protected branches)
+# 3. CREATE MR: Create merge request (protected branches)
 apifox merge-request create --project <projectId> --to main --from "feature/user-management" --reviewer-ids 123456 --endpoint-ids 1,2,3
 ```
 
 ### AI Branch Workflow
 
 ```bash
-# 1. Create AI branch
+# 1. CREATE: Create AI branch
 apifox branch create --project <projectId> --type ai --name "ai/20260628-from-main-new-api" --from main
 
-# 2. Make changes in AI branch
+# 2. EXPLORE: List existing endpoints in branch
+apifox endpoint list --project <projectId> --branch "ai/20260628-from-main-new-api"
+
+# 3. MODIFY: Make changes in AI branch
 # (use --branch parameter to specify branch)
 
-# 3. Archive AI branch when done
+# 4. ARCHIVE: Archive AI branch when done
 apifox branch archive "ai/20260628-from-main-new-api" --project <projectId> --type ai
 ```
 
@@ -378,7 +565,10 @@ apifox branch archive "ai/20260628-from-main-new-api" --project <projectId> --ty
 ### Batch Update Interface Status
 
 ```bash
-# Update all designing status interfaces to testing
+# 1. EXPLORE: List all endpoints with "designing" status
+apifox endpoint list --project <projectId> --output json | jq '.data[] | select(.status == "designing")'
+
+# 2. UPDATE: Update all designing status interfaces to testing
 apifox endpoint list --project <projectId> --output json | \
   jq -r '.data[] | select(.status == "designing") | .id' | while read id; do
     echo "Updating endpoint $id..."
@@ -389,7 +579,10 @@ apifox endpoint list --project <projectId> --output json | \
 ### Batch Delete Interfaces
 
 ```bash
-# Delete all deprecated status interfaces
+# 1. EXPLORE: List all endpoints with "deprecated" status
+apifox endpoint list --project <projectId> --output json | jq '.data[] | select(.status == "deprecated")'
+
+# 2. DELETE: Delete all deprecated status interfaces
 apifox endpoint list --project <projectId> --output json | \
   jq -r '.data[] | select(.status == "deprecated") | .id' | while read id; do
     echo "Deleting endpoint $id..."
@@ -400,7 +593,11 @@ apifox endpoint list --project <projectId> --output json | \
 ### Batch Create Folders
 
 ```bash
-# Create multiple folders
+# 1. EXPLORE: List existing folders
+apifox folder list --project <projectId> --type endpoint
+# Check which folders already exist
+
+# 2. CREATE: Create multiple folders
 for folder_name in "User Management" "Order Management" "Product Management" "Payment Management"; do
   echo "Creating folder: $folder_name"
   apifox folder create --project <projectId> --type endpoint --name "$folder_name"
@@ -410,10 +607,10 @@ done
 ### Export All Interface Documentation
 
 ```bash
-# Export as Markdown
+# 1. EXPORT: Export as Markdown with timestamp
 apifox export --project <projectId> --format markdown --output "./docs/api-$(date +%Y%m%d).md"
 
-# Export as OpenAPI
+# 2. EXPORT: Export as OpenAPI with timestamp
 apifox export --project <projectId> --format openapi --output "./docs/openapi-$(date +%Y%m%d).json"
 ```
 
@@ -456,4 +653,21 @@ apifox cli-schema validate endpoint-create --file endpoint.json
 
 # Validate test case JSON
 apifox cli-schema validate test-case-create --file test-case.json
+```
+
+### Find Endpoint by Path
+
+```bash
+# Search for endpoint by path
+apifox endpoint list --project <projectId> --output json | jq '.[] | select(.path == "/api/users")'
+
+# Search for endpoint by method and path
+apifox endpoint list --project <projectId> --output json | jq '.[] | select(.method == "get" and .path == "/api/users")'
+```
+
+### Find Folder by Name
+
+```bash
+# Search for folder by name
+apifox folder list --project <projectId> --type endpoint --output json | jq '.[] | select(.name == "User Management")'
 ```
