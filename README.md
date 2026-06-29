@@ -91,6 +91,7 @@ apifox export --project <projectId> --format markdown --output ./api-docs.md
 
 - [CLI Commands Reference](references/cli-commands.md): Detailed reference for all CLI commands
 - [Common Workflows](references/workflows.md): Common operation workflows and examples
+- [Best Practices](references/BEST_PRACTICES.md): Lessons learned from real-world usage and common pitfalls to avoid
 
 ## Project Structure
 
@@ -100,7 +101,8 @@ apifox-manager/
 ├── README.md                   # This file
 ├── references/
 │   ├── cli-commands.md         # CLI commands reference
-│   └── workflows.md            # Common workflows
+│   ├── workflows.md            # Common workflows
+│   └── BEST_PRACTICES.md       # Lessons learned and best practices
 └── scripts/
     └── check-apifox-setup.sh   # Environment check script
 ```

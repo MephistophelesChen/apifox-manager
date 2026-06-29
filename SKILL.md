@@ -7,6 +7,203 @@ description: "Apifox API documentation management and automated testing skill. M
 
 Apifox API documentation management and automated testing skill. Manage Apifox projects comprehensively through the CLI, including interface design, automated testing, environment configuration, data import/export, branch collaboration, and more.
 
+## CRITICAL: Common Pitfalls and Solutions
+
+**READ THIS FIRST before creating any endpoints!**
+
+### 1. Request Body Type Field - DO NOT USE "json"
+
+**WRONG:**
+```json
+"requestBody": {
+  "type": "json",  // ❌ INVALID! This will cause the request body to be empty in Web UI
+  "jsonSchema": { ... }
+}
+```
+
+**CORRECT:**
+```json
+"requestBody": {
+  "parameters": [],
+  "jsonSchema": { ... },
+  "required": true,
+  "description": "Request body description",
+  "mediaType": "",
+  "examples": [],
+  "oasExtensions": ""
+}
+```
+
+**Valid `type` values for requestBody:**
+- `"none"` - No request body
+- `"application/x-www-form-urlencoded"` - Form data
+- `"graphql"` - GraphQL
+- `"application/x-msgpack"` - MessagePack
+
+**For JSON request bodies, DO NOT set the `type` field at all!** Only set `jsonSchema` and other fields.
+
+### 2. Complete Request Body Structure
+
+**Always use this complete structure:**
+```json
+"requestBody": {
+  "parameters": [],
+  "jsonSchema": {
+    "type": "object",
+    "properties": {
+      "fieldName": {
+        "type": "string",
+        "description": "Field description",
+        "example": "example value"
+      }
+    },
+    "required": ["fieldName"]
+  },
+  "required": true,
+  "description": "Request body description",
+  "mediaType": "",
+  "examples": [],
+  "oasExtensions": ""
+}
+```
+
+### 3. Parameter Structure
+
+**Path and Query parameters must include:**
+```json
+{
+  "id": "paramName#0",  // Format: name#index (e.g., "userId#0", "page#1")
+  "name": "paramName",
+  "required": true,
+  "description": "Parameter description",
+  "type": "string"  // Valid: "string", "number", "integer", "boolean", "array", "object"
+}
+```
+
+**Query parameters should also include `example`:**
+```json
+{
+  "id": "page#0",
+  "name": "page",
+  "required": false,
+  "description": "Page number",
+  "type": "integer",
+  "example": "1"
+}
+```
+
+### 4. Data Model References
+
+**Use this format to reference data models:**
+```json
+"data": {
+  "$ref": "#/models/{schemaId}"
+}
+```
+
+Where `{schemaId}` is the numeric ID from `apifox schema list`.
+
+### 5. No Version Prefixes
+
+**DO NOT add version prefixes to paths unless explicitly requested:**
+- ❌ `/api/v1/users`
+- ✅ `/api/users`
+
+### 6. Discover Module IDs
+
+**To find module IDs:**
+```bash
+apifox endpoint list --project <projectId>
+```
+
+Each endpoint in the output includes `moduleId`. Use this when creating new endpoints.
+
+### 7. Complete Endpoint Example
+
+**Here's a complete, working endpoint example:**
+```json
+{
+  "name": "Create Activity",
+  "method": "post",
+  "path": "/api/activities",
+  "status": "designing",
+  "description": "Create a new activity",
+  "tags": ["Activity Management"],
+  "folderId": 12345,
+  "requestBody": {
+    "parameters": [],
+    "jsonSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Activity title",
+          "example": "Weekend Badminton"
+        },
+        "startTime": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Start time",
+          "example": "2026-07-05T14:00:00Z"
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Maximum participants",
+          "example": 20
+        }
+      },
+      "required": ["title", "startTime", "capacity"]
+    },
+    "required": true,
+    "description": "Activity information",
+    "mediaType": "",
+    "examples": [],
+    "oasExtensions": ""
+  },
+  "parameters": {
+    "path": [
+      {
+        "id": "activityId#0",
+        "name": "activityId",
+        "required": true,
+        "description": "Activity ID",
+        "type": "string"
+      }
+    ],
+    "query": [
+      {
+        "id": "page#0",
+        "name": "page",
+        "required": false,
+        "description": "Page number",
+        "type": "integer",
+        "example": "1"
+      }
+    ]
+  },
+  "responses": [
+    {
+      "name": "Success",
+      "code": 201,
+      "contentType": "json",
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "code": { "type": "string", "example": "COMMON_000" },
+          "message": { "type": "string", "example": "OK" },
+          "data": { "$ref": "#/models/289099426" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "requestId": { "type": "string", "format": "uuid" }
+        }
+      }
+    }
+  ]
+}
+```
+
 ## Project Structure (Understanding Topology)
 
 Before making any changes, understand how Apifox projects are organized:
@@ -81,8 +278,8 @@ apifox folder list --project <projectId> --type endpoint
 apifox folder list --project <projectId> --type schema
 apifox folder list --project <projectId> --type test-scenario
 
-# 2. List existing endpoints to avoid duplicates
-apifox endpoint list --project <projectId> --output json
+# 2. List existing endpoints to avoid duplicates and discover module IDs
+apifox endpoint list --project <projectId>
 
 # 3. List existing environments
 apifox environment list --project <projectId>
@@ -101,6 +298,7 @@ apifox test-scenario list --project <projectId>
 - **Before creating a folder, check if a folder with the same name already exists**
 - **Before updating, get the current resource state first**
 - **DO NOT add version prefixes (e.g., /v1/, /v2/) to paths unless the user explicitly specifies it**
+- **DO NOT use "type": "json" in requestBody - see Critical Pitfalls section above**
 
 ### 3. Pre-Operation Confirmation
 
@@ -111,6 +309,7 @@ Example confirmation:
 I will perform the following operations:
 - Operation type: Create interface
 - Target project: Project ID <your-project-id>
+- Target module: Module ID <moduleId> (from endpoint list)
 - Target folder: User Management (ID: 12345)
 - Operation details: Create a GET /api/users interface for fetching user list
 
@@ -132,6 +331,11 @@ apifox endpoint get <endpointId> --project <projectId>
 apifox endpoint list --project <projectId>
 ```
 
+**Important:** After creating/updating endpoints, always verify in Apifox Web UI that:
+- Request body is not empty
+- Parameters are correctly displayed
+- Response structure is complete
+
 ## Core Capabilities
 
 ### Interface Management
@@ -143,9 +347,6 @@ apifox endpoint list --project <projectId>
 # Create interface (requires JSON file)
 apifox endpoint create --project <projectId> --file ./endpoint.json
 
-# Create interface in specific folder
-apifox endpoint create --project <projectId> --folder-id <folderId> --file ./endpoint.json
-
 # Update interface
 apifox endpoint update <endpointId> --project <projectId> --file ./endpoint-update.json
 
@@ -153,7 +354,19 @@ apifox endpoint update <endpointId> --project <projectId> --file ./endpoint-upda
 apifox endpoint delete <endpointId> --project <projectId>
 ```
 
-**Interface Creation JSON Format Example (with folderId):**
+**CRITICAL: Always use the complete endpoint structure from the Critical Pitfalls section!**
+
+**How to get folderId and moduleId:**
+```bash
+# List folders to find the correct folder ID
+apifox folder list --project <projectId> --type endpoint
+
+# List endpoints to discover module IDs
+apifox endpoint list --project <projectId>
+# Look for moduleId in the output
+```
+
+**Complete Endpoint JSON Example:**
 ```json
 {
   "name": "Get User List",
@@ -162,7 +375,7 @@ apifox endpoint delete <endpointId> --project <projectId>
   "status": "designing",
   "description": "Get all users in the system",
   "tags": ["User Management"],
-  "folderId": "<folderId>",
+  "folderId": 12345,
   "parameters": {
     "query": [
       {
@@ -170,7 +383,16 @@ apifox endpoint delete <endpointId> --project <projectId>
         "name": "page",
         "required": false,
         "description": "Page number",
-        "type": "number"
+        "type": "integer",
+        "example": "1"
+      },
+      {
+        "id": "pageSize#1",
+        "name": "pageSize",
+        "required": false,
+        "description": "Items per page",
+        "type": "integer",
+        "example": "20"
       }
     ]
   },
@@ -179,26 +401,102 @@ apifox endpoint delete <endpointId> --project <projectId>
       "name": "Success",
       "code": 200,
       "contentType": "json",
-      "description": "Return user list"
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "code": { "type": "string", "example": "COMMON_000" },
+          "message": { "type": "string", "example": "OK" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": { "$ref": "#/models/123456" }
+              },
+              "total": { "type": "integer", "example": 100 },
+              "page": { "type": "integer", "example": 1 },
+              "pageSize": { "type": "integer", "example": 20 }
+            }
+          },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "requestId": { "type": "string", "format": "uuid" }
+        }
+      }
     }
   ]
 }
 ```
 
-**How to get folderId:**
-```bash
-# List folders to find the correct folder ID
-apifox folder list --project <projectId> --type endpoint --output json
-
-# Look for the folder name in the output, e.g.:
-# {
-#   "id": 12345,
-#   "name": "User Management",
-#   "parentId": 0,
-#   "type": "endpoint"
-# }
-# Use this ID in your endpoint creation JSON
+**POST Endpoint with Request Body Example:**
+```json
+{
+  "name": "Create User",
+  "method": "post",
+  "path": "/api/users",
+  "status": "designing",
+  "description": "Create a new user",
+  "tags": ["User Management"],
+  "folderId": 12345,
+  "requestBody": {
+    "parameters": [],
+    "jsonSchema": {
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Username",
+          "example": "john_doe"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email address",
+          "example": "john@example.com"
+        },
+        "password": {
+          "type": "string",
+          "minLength": 8,
+          "description": "Password",
+          "example": "SecurePass123!"
+        }
+      },
+      "required": ["username", "email", "password"]
+    },
+    "required": true,
+    "description": "User information",
+    "mediaType": "",
+    "examples": [],
+    "oasExtensions": ""
+  },
+  "responses": [
+    {
+      "name": "Created",
+      "code": 201,
+      "contentType": "json",
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "code": { "type": "string", "example": "COMMON_000" },
+          "message": { "type": "string", "example": "User created successfully" },
+          "data": { "$ref": "#/models/123456" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "requestId": { "type": "string", "format": "uuid" }
+        }
+      }
+    }
+  ]
+}
 ```
+
+**IMPORTANT REMINDERS:**
+- ❌ DO NOT use `"type": "json"` in requestBody
+- ✅ DO include all fields: `parameters`, `jsonSchema`, `required`, `description`, `mediaType`, `examples`, `oasExtensions`
+- ✅ DO include `example` values for all fields
+- ✅ DO use proper parameter structure with `id` field (format: name#index)
+- ✅ DO use `$ref` format `"#/models/{schemaId}"` to reference data models
 
 ### Data Model Management
 
@@ -215,6 +513,57 @@ apifox schema update <schemaId> --project <projectId> --file ./schema-update.jso
 # Delete data model
 apifox schema delete <schemaId> --project <projectId>
 ```
+
+**Data Model JSON Example:**
+```json
+{
+  "name": "User",
+  "displayName": "用户",
+  "description": "User entity",
+  "type": "json",
+  "moduleId": 8079516,
+  "jsonSchema": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid",
+        "description": "User ID"
+      },
+      "username": {
+        "type": "string",
+        "maxLength": 64,
+        "description": "Username"
+      },
+      "email": {
+        "type": "string",
+        "format": "email",
+        "description": "Email address"
+      },
+      "status": {
+        "type": "string",
+        "enum": ["active", "inactive", "banned"],
+        "description": "User status"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Creation time"
+      }
+    },
+    "required": ["id", "username", "email", "status", "createdAt"]
+  }
+}
+```
+
+**Referencing Data Models in Endpoints:**
+```json
+"data": {
+  "$ref": "#/models/{schemaId}"
+}
+```
+
+Where `{schemaId}` is the numeric ID from `apifox schema list` output.
 
 ### Automated Testing
 
@@ -260,6 +609,18 @@ apifox import --project <projectId> --format openapi --file ./openapi.json
 # Export as OpenAPI
 apifox export --project <projectId> --format openapi --output ./openapi.json
 ```
+
+**Supported import formats:** `openapi`, `postman`, `har`, `insomnia`, `jmeter`, `wsdl`, `yapi`, `rap2`, `apidoc`, `hoppscotch`, `markdown`, `jsonschema`, `apifox`
+
+**Supported export formats:** `openapi`, `markdown`, `html`, `postman`, `apifox`
+
+**Export options:**
+- `--scope <scope>` - Export scope: `all`, `apis`, `tags`, `folders`
+- `--api-ids <ids>` - Comma-separated API IDs (for `apis`/`folders` scope)
+- `--folder-ids <ids>` - Comma-separated folder IDs (for `apis`/`folders` scope)
+- `--include-tags <tags>` - Include tags (for `tags` scope)
+- `--exclude-tags <tags>` - Exclude tags
+- `--oas-version <version>` - OpenAPI version (2.0, 3.0, 3.1)
 
 ### Branch Management
 
@@ -338,8 +699,25 @@ This avoids specifying the `--project` parameter for every operation.
 6. **Data Backup**: Export project data before important operations
 7. **Permission Check**: Ensure the user has sufficient project permissions for the corresponding operations
 8. **No Version Prefixes**: Do not add version prefixes (e.g., /v1/, /v2/) to endpoint paths unless the user explicitly specifies it
+9. **NO "type": "json"**: Never use `"type": "json"` in requestBody - this causes empty request bodies in Web UI
+10. **Complete Structure**: Always use complete requestBody structure with all required fields
+11. **Parameter IDs**: All parameters must have `id` field in format `name#index`
+12. **Example Values**: Include `example` values for all fields to improve documentation
+13. **Data Model References**: Use `"$ref": "#/models/{schemaId}"` format with numeric schemaId
+14. **Verify in Web UI**: After creating/updating endpoints, verify in Apifox Web UI that request bodies and parameters display correctly
 
 ## Troubleshooting
+
+### Request Body Shows as Empty in Web UI
+
+**Problem:** After creating/updating an endpoint, the request body appears empty in Apifox Web UI.
+
+**Cause:** Using `"type": "json"` in the requestBody field.
+
+**Solution:** 
+- Remove the `type` field from requestBody
+- Use the complete structure: `parameters`, `jsonSchema`, `required`, `description`, `mediaType`, `examples`, `oasExtensions`
+- See "CRITICAL: Common Pitfalls and Solutions" section at the top
 
 ### Login Failed
 - Check if the token format is correct (should start with `afxp_`)
@@ -352,11 +730,30 @@ This avoids specifying the `--project` parameter for every operation.
 - Use `--verbose` parameter for detailed error information
 
 ### JSON Format Error
-- Use `cli-schema validate` to validate JSON files
+- Use `cli-schema validate` to validate JSON files: `apifox cli-schema validate endpoint-create --file ./endpoint.json`
 - Check if required fields are complete
 - Confirm field types and formats comply with Schema requirements
 
 ### Endpoint Created in Wrong Folder
 - List folders first: `apifox folder list --project <projectId> --type endpoint`
-- Use `folderId` in JSON or `--folder-id` in CLI command
+- Use `folderId` in JSON file
 - Default folderId is 0 (root) if not specified
+
+### Parameters Not Showing in Web UI
+- Ensure all parameters have the `id` field (format: `name#index`, e.g., `page#0`)
+- Ensure all parameters have `name`, `required`, `description`, and `type` fields
+- For query parameters, include `example` field
+
+### Data Model Reference Not Working
+- Use correct format: `"$ref": "#/models/{schemaId}"`
+- Verify schemaId exists: `apifox schema list --project <projectId>`
+- Ensure the schemaId is numeric (not the schema name)
+
+### Version Prefix Added to Paths
+- **DO NOT** add `/v1/`, `/v2/` etc. to paths unless explicitly requested
+- Use paths like `/api/users` not `/api/v1/users`
+
+### Data Model Reference Not Working
+- Use correct format: `"$ref": "#/models/{schemaId}"`
+- Verify schemaId exists: `apifox schema list --project <projectId>`
+- Ensure the schemaId is numeric (not the schema name)

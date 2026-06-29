@@ -671,3 +671,108 @@ apifox endpoint list --project <projectId> --output json | jq '.[] | select(.met
 # Search for folder by name
 apifox folder list --project <projectId> --type endpoint --output json | jq '.[] | select(.name == "User Management")'
 ```
+
+---
+
+## Common Pitfalls and How to Avoid Them
+
+### 1. Request Body Shows Empty in Web UI
+
+**Problem:** After creating/updating an endpoint, the request body appears empty in Apifox Web UI.
+
+**Cause:** Using `"type": "json"` in the requestBody field.
+
+**Solution:** 
+- Remove the `type` field from requestBody
+- Use the complete structure: `parameters`, `jsonSchema`, `required`, `description`, `mediaType`, `examples`, `oasExtensions`
+
+**Correct requestBody structure:**
+```json
+"requestBody": {
+  "parameters": [],
+  "jsonSchema": {
+    "type": "object",
+    "properties": { ... }
+  },
+  "required": true,
+  "description": "Request body description",
+  "mediaType": "",
+  "examples": [],
+  "oasExtensions": ""
+}
+```
+
+### 2. Parameters Not Showing in Web UI
+
+**Problem:** Path or query parameters don't appear in the Apifox Web UI.
+
+**Cause:** Missing required fields in parameter objects.
+
+**Solution:**
+- All parameters must have the `id` field (format: `name#index`)
+- All parameters must have `name`, `required`, `description`, and `type` fields
+- Query parameters should include `example` values
+
+**Correct parameter structure:**
+```json
+{
+  "id": "page#0",
+  "name": "page",
+  "required": false,
+  "description": "Page number",
+  "type": "integer",
+  "example": "1"
+}
+```
+
+### 3. Data Model Reference Not Working
+
+**Problem:** `$ref` to data models doesn't work in endpoints.
+
+**Cause:** Using schema name instead of numeric schemaId.
+
+**Solution:**
+- Use correct format: `"$ref": "#/models/{schemaId}"`
+- Verify schemaId exists: `apifox schema list --project <projectId>`
+- Ensure the schemaId is numeric (not the schema name)
+
+### 4. Version Prefix Added to Paths
+
+**Problem:** Paths accidentally include `/v1/`, `/v2/` etc.
+
+**Solution:**
+- **DO NOT** add version prefixes unless explicitly requested
+- Use paths like `/api/users` not `/api/v1/users`
+
+### 5. Endpoint Created in Wrong Folder
+
+**Problem:** Endpoint appears in root instead of the correct folder.
+
+**Solution:**
+- Always list folders first: `apifox folder list --project <projectId> --type endpoint`
+- Use `folderId` in JSON file
+- Default folderId is 0 (root) if not specified
+
+### 6. Export Command Not Working
+
+**Problem:** Export command fails or doesn't save to file.
+
+**Solution:**
+- The export command supports `--output` flag
+- Use: `apifox export --project <projectId> --format openapi --output ./output.json`
+- Supported formats: `openapi`, `markdown`, `html`, `postman`, `apifox`
+
+---
+
+## Best Practices Summary
+
+1. **Always explore first** - List project structure before making changes
+2. **Use complete structures** - Include all required fields in requestBody and parameters
+3. **Never use "type": "json"** - Omit the type field for JSON request bodies
+4. **Include examples** - Add example values for all fields
+5. **Use proper IDs** - Follow `name#index` format for parameter IDs
+6. **Reference by ID** - Use numeric schemaId for data model references
+7. **No version prefixes** - Don't add `/v1/` etc. unless explicitly requested
+8. **Verify in Web UI** - Always check that endpoints display correctly
+9. **Get confirmation** - Inform user before making changes
+10. **Validate before creating** - Use `cli-schema validate` for complex JSON

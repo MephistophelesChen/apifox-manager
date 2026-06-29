@@ -313,7 +313,18 @@ Supported formats: `openapi`, `postman`, `har`, `insomnia`, `jmeter`, `wsdl`, `y
 apifox export --project <projectId> --format <format> --output <path>
 ```
 
-Supported formats: `openapi`, `markdown`, `html`, `postman`
+Supported formats: `openapi`, `markdown`, `html`, `postman`, `apifox`
+
+**Additional options:**
+- `--scope <scope>` - Export scope: `all`, `apis`, `tags`, `folders`
+- `--api-ids <ids>` - Comma-separated API IDs (for `apis`/`folders` scope)
+- `--folder-ids <ids>` - Comma-separated folder IDs (for `apis`/`folders` scope)
+- `--include-tags <tags>` - Include tags (for `tags` scope)
+- `--exclude-tags <tags>` - Exclude tags
+- `--oas-version <version>` - OpenAPI version (2.0, 3.0, 3.1)
+- `--environment-ids <ids>` - Environment IDs to include
+- `--include-api-cases` - Include API test cases (default: true)
+- `--no-include-api-cases` - Exclude API test cases
 
 ### Auto Import Settings
 
