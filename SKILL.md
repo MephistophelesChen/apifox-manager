@@ -100,6 +100,7 @@ apifox test-scenario list --project <projectId>
 - **Before creating an endpoint, check if PATH/METHOD combination already exists**
 - **Before creating a folder, check if a folder with the same name already exists**
 - **Before updating, get the current resource state first**
+- **DO NOT add version prefixes (e.g., /v1/, /v2/) to paths unless the user explicitly specifies it**
 
 ### 3. Pre-Operation Confirmation
 
@@ -336,6 +337,7 @@ This avoids specifying the `--project` parameter for every operation.
 5. **Branch Protection**: Main branches are protected by default, modifications require merge requests
 6. **Data Backup**: Export project data before important operations
 7. **Permission Check**: Ensure the user has sufficient project permissions for the corresponding operations
+8. **No Version Prefixes**: Do not add version prefixes (e.g., /v1/, /v2/) to endpoint paths unless the user explicitly specifies it
 
 ## Troubleshooting
 
