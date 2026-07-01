@@ -396,7 +396,7 @@ Use numeric schemaId, not the schema name.
 | `getOpenApiDetails` | 获取指定 OpenAPI 端点的详细信息 | `id` |
 | `executeOpenApi` | 执行指定的 OpenAPI 调用（Schema 更新等） | `id`, `pathParams`, `queryParams`, `headers`, `body` |
 
-### MCP 工具的 7 个坑
+### MCP 工具的 9 个坑
 
 | # | 坑 | 表现 | 解法 |
 |---|---|---|---|
@@ -407,6 +407,8 @@ Use numeric schemaId, not the schema name.
 | 5 | 新建接口的 responses 不能用 $ref | 新接口的 jsonSchema 里写 $ref → updateHttpEndpoint 报错 | 新接口先用 `type: object`，后续在 Web 端手工加 $ref |
 | 6 | readEntityDetails 对部分 endpoint 间歇不可用 | 某些 ID 反复报错，读不到数据 | 用 `getStructureInfo(folderId=...)` 先拿到真实 entityId，再读 |
 | 7 | executeOpenApi 更新 Schema 时必须传 queryParams: {} | 不传 → 静默失败 | Schema 更新调 executeOpenApi 时始终附带 `queryParams: {}` |
+| 8 | requestBody 的 parameters 模式不能用于 JSON | 用 `parameters` 数组定义 JSON 请求体 → Web UI 不渲染字段结构，只显示 key-value 平铺 | `application/json` 必须用 `jsonSchema` 定义，`parameters` 仅用于 `form-data` / `x-www-form-urlencoded` |
+| 9 | jsonSchema 不能传字符串，必须传 JSON 对象 | `"jsonSchema": "{\"type\":\"object\",...}"` → Apifox 原样存储字符串，无法提取字段，响应示例显示 null | 始终传 JSON 对象，不要 `JSON.stringify` |
 
 ### MCP 核心工作流
 
@@ -495,6 +497,8 @@ After creating or updating endpoints, verify:
 |---|---|---|
 | `e.replace is not a function` | `responseExamples.data` 是对象不是字符串 | 把 `data` 值改成 JSON 字符串 |
 | 请求体不显示 | `requestBody.type` 缺失或值为 `"json"` | 改为 `"application/json"` |
+| 请求体字段平铺无结构 | `requestBody` 用了 `parameters` 而非 `jsonSchema` | JSON 必须用 `jsonSchema`，`parameters` 仅用于 form |
+| 响应示例显示 null | `jsonSchema` 传了字符串而非对象 | `jsonSchema` 必须是 JSON 对象，不要 `JSON.stringify` |
 | 响应示例不显示 | `responseId` 与 `responses` 中 ID 不匹配 | 先读接口获取最新 ID，再更新 |
 | 参数不显示 | 缺少 `id` 字段或格式不对 | 所有参数必须有 `"id": "name#index"` |
 

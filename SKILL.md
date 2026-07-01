@@ -540,6 +540,8 @@ apifox endpoint list --project <projectId>
 |---|---|---|
 | `e.replace is not a function` | `responseExamples.data` 是对象不是字符串 | 把 `data` 值改成 JSON 字符串 |
 | 请求体不显示 | `requestBody.type` 缺失或值为 `"json"` | 改为 `"application/json"` |
+| 请求体字段平铺无结构 | `requestBody` 用了 `parameters` 而非 `jsonSchema` | JSON 必须用 `jsonSchema`，`parameters` 仅用于 form |
+| 响应示例显示 null | `jsonSchema` 传了字符串而非对象 | `jsonSchema` 必须是 JSON 对象，不要 `JSON.stringify` |
 | 响应示例不显示 | `responseId` 与 `responses` 中 ID 不匹配 | 先读接口获取最新 ID，再更新 |
 | 参数不显示 | 缺少 `id` 字段或格式不对 | 所有参数必须有 `"id": "name#index"` |
 
@@ -784,7 +786,7 @@ Apifox 新版 MCP（Streamable HTTP）提供 18 个工具。**不要使用旧版
 | 17 | `getOpenApiDetails` | 获取指定 OpenAPI 端点的详细信息 | `id` |
 | 18 | `executeOpenApi` | 执行指定的 OpenAPI 调用（用于 Schema 更新等原生操作） | `id`, `pathParams`, `queryParams`, `headers`, `body` |
 
-### MCP 工具的 7 个坑
+### MCP 工具的 9 个坑
 
 **坑 1: executeOpenApi 的 pathParams 值类型敏感**
 - 表现：传 `"289099426"` (string) → 静默失败；传 `289099426` (number) → 成功
@@ -813,6 +815,28 @@ Apifox 新版 MCP（Streamable HTTP）提供 18 个工具。**不要使用旧版
 **坑 7: executeOpenApi 更新 Schema 时必须传 queryParams: {}**
 - 表现：不传 → 静默失败
 - 解法：Schema 更新调 executeOpenApi 时始终附带 `queryParams: {}`
+
+**坑 8: requestBody 的 parameters 模式不能用于 JSON**
+- 表现：用 `parameters` 数组定义 JSON 请求体 → Web UI 不渲染字段结构，只显示 key-value 平铺
+- 解法：`application/json` 必须用 `jsonSchema` 定义。`parameters` 仅用于 `form-data` / `x-www-form-urlencoded`
+```json
+// ❌ 错误 — parameters 是给 form 用的
+{ "type": "application/json", "parameters": [{ "name": "prompt", "value": "..." }] }
+
+// ✅ 正确 — JSON 必须用 jsonSchema
+{ "type": "application/json", "jsonSchema": { "type": "object", "properties": { "prompt": { "type": "string" } } } }
+```
+
+**坑 9: jsonSchema 不能传字符串，必须传 JSON 对象**
+- 表现：`"jsonSchema": "{\"type\":\"object\",...}"` → Apifox 原样存储字符串，无法提取字段，响应示例显示 null
+- 解法：始终传 JSON 对象，不要 `JSON.stringify`
+```json
+// ❌ 错误 — 字符串
+"jsonSchema": "{\"type\":\"object\",\"properties\":{\"code\":{\"type\":\"integer\"}}}"
+
+// ✅ 正确 — 对象
+"jsonSchema": { "type": "object", "properties": { "code": { "type": "integer" } } }
+```
 
 ### MCP Read-Before-Write 工作流
 
